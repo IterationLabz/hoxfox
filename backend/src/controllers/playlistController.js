@@ -273,3 +273,43 @@ exports.filterPlaylist = async (req, res) => {
 exports.getAudioFeatures = async (req, res) => {
   res.status(410).json({ error: 'audio-features is no longer available. Use /playlists/filter.' });
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /playlists/save
+// Body: { name, uris }
+// ─────────────────────────────────────────────────────────────────────────────
+exports.saveFilteredPlaylist = async (req, res) => {
+  try {
+    const token        = extractToken(req);
+    const refreshToken = extractRefreshToken(req);
+    const { name, uris } = req.body;
+
+    if (!name || !uris || !Array.isArray(uris)) {
+      return res.status(400).json({ error: 'name and uris array are required' });
+    }
+
+    // 1. Get current user profile for user ID
+    const user = await spotifyService.getCurrentUser(token, refreshToken);
+    
+    // 2. Create new Spotify playlist
+    const newPlaylist = await spotifyService.createPlaylist(user.id, name, token, refreshToken);
+    const newPlaylistId = newPlaylist.id;
+
+    // 3. Add tracks in batches of 100
+    const BATCH_SIZE = 100;
+    for (let i = 0; i < uris.length; i += BATCH_SIZE) {
+      const batch = uris.slice(i, i + BATCH_SIZE);
+      await spotifyService.addTracksToPlaylist(newPlaylistId, batch, token, refreshToken);
+    }
+
+    res.json({
+      message: 'Playlist created successfully',
+      playlistId: newPlaylistId,
+      playlist: newPlaylist
+    });
+  } catch (err) {
+    console.error('[saveFilteredPlaylist]', err.response?.data || err.message);
+    if (err.message === 'Missing token') return res.status(401).json({ error: 'Missing token' });
+    res.status(500).json({ error: 'Failed to save filtered playlist: ' + (err.response?.data?.error?.message || err.message) });
+  }
+};

@@ -17,6 +17,12 @@ const PlaylistDetail = () => {
   const [filterError, setFilterError] = useState(null);
   const [filterResult, setFilterResult] = useState(null); // null = not filtered yet
 
+  // Save playlist state
+  const [saveName, setSaveName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(null);
+  const [saveError, setSaveError] = useState(null);
+
   useEffect(() => {
     if (!isAuthenticated) return;
     const fetchTracks = async () => {
@@ -41,6 +47,13 @@ const PlaylistDetail = () => {
     };
     fetchTracks();
   }, [id, isAuthenticated]);
+
+  // Suggested playlist name effect
+  useEffect(() => {
+    if (filterResult) {
+      setSaveName(filterResult.label ? `${filterResult.label} vibe` : 'Filtered Playlist');
+    }
+  }, [filterResult]);
 
   // Filter handler — NEW
   const handleFilter = async (e) => {
@@ -71,6 +84,39 @@ const PlaylistDetail = () => {
     setFilterResult(null);
     setFilterError(null);
     setQuery('');
+    setSaveSuccess(null);
+    setSaveError(null);
+  };
+
+  // Save handler
+  const handleSavePlaylist = async (e) => {
+    e.preventDefault();
+    const tracksToSave = filterResult?.tracks || [];
+    if (!saveName.trim() || tracksToSave.length === 0) return;
+
+    setSaving(true);
+    setSaveError(null);
+
+    const uris = tracksToSave.map(item => {
+      const track = item.track || item;
+      return track.uri || `spotify:track:${track.id}`;
+    }).filter(Boolean);
+
+    try {
+      const response = await api.post('/playlists/save', {
+        name: saveName.trim(),
+        uris: uris
+      });
+      setSaveSuccess({
+        id: response.data.playlistId,
+        name: saveName.trim()
+      });
+    } catch (err) {
+      console.error('Save playlist error:', err);
+      setSaveError(err.response?.data?.error || err.message || 'Failed to save playlist');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) return <div className="p-8 text-white bg-black min-h-screen flex justify-center items-center">Loading tracks...</div>;
@@ -136,6 +182,76 @@ const PlaylistDetail = () => {
         {filterError && (
           <div className="mb-3 p-3 bg-red-900 border border-red-700 rounded-lg text-red-300 text-sm">
             {filterError}
+          </div>
+        )}
+
+        {/* Save Playlist Section */}
+        {isFiltered && !saveSuccess && (
+          <div className="mb-6 p-6 bg-gray-900/60 backdrop-blur border border-green-800/30 rounded-2xl shadow-xl transition-all duration-300">
+            <h3 className="text-lg font-bold mb-3 flex items-center gap-2 text-green-400">
+              <span>💾</span> Save these {displayTracks.length} tracks as a new playlist
+            </h3>
+            <form onSubmit={handleSavePlaylist} className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={saveName}
+                onChange={e => setSaveName(e.target.value)}
+                placeholder="New playlist name..."
+                className="flex-1 px-4 py-3 bg-black/40 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500 transition"
+                disabled={saving}
+                required
+              />
+              <button
+                type="submit"
+                disabled={saving || !saveName.trim() || displayTracks.length === 0}
+                className="px-6 py-3 bg-green-600 hover:bg-green-500 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 shrink-0"
+              >
+                {saving ? (
+                  <>
+                    <svg className="animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Saving...
+                  </>
+                ) : 'Save to Spotify'}
+              </button>
+            </form>
+            {saveError && (
+              <p className="text-sm text-red-400 mt-2 font-medium">⚠️ {saveError}</p>
+            )}
+          </div>
+        )}
+
+        {/* Save Success Banner */}
+        {saveSuccess && (
+          <div className="mb-6 p-6 bg-green-950/40 backdrop-blur border border-green-500/30 rounded-2xl shadow-xl text-center flex flex-col items-center justify-center gap-4 transition-all duration-300 animate-fade-in">
+            <div className="w-12 h-12 bg-green-900/50 border border-green-500/30 rounded-full flex items-center justify-center text-2xl text-green-400">
+              🎉
+            </div>
+            <div>
+              <h3 className="text-xl font-bold text-white mb-1">Playlist Saved Successfully!</h3>
+              <p className="text-sm text-gray-300">
+                Created "<span className="text-green-400 font-semibold">{saveSuccess.name}</span>" with {displayTracks.length} tracks.
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => navigate(`/playlist/${saveSuccess.id}`, { replace: true })}
+                className="px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-lg text-sm transition"
+              >
+                View New Playlist
+              </button>
+              <button
+                onClick={() => {
+                  setSaveSuccess(null);
+                  handleClearFilter();
+                }}
+                className="px-5 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-sm transition"
+              >
+                Done
+              </button>
+            </div>
           </div>
         )}
 
