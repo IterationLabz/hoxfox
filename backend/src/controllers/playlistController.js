@@ -282,20 +282,26 @@ exports.saveFilteredPlaylist = async (req, res) => {
   try {
     const token        = extractToken(req);
     const refreshToken = extractRefreshToken(req);
-    const { name, uris } = req.body;
+    const { name, uris, userId: bodyUserId } = req.body;
 
     if (!name || !uris || !Array.isArray(uris)) {
       return res.status(400).json({ error: 'name and uris array are required' });
     }
 
-    // 1. Get current user profile for user ID
-    const user = await spotifyService.getCurrentUser(token, refreshToken);
-    
-    // 2. Create new Spotify playlist
-    const newPlaylist = await spotifyService.createPlaylist(user.id, name, token, refreshToken);
+    // Use userId passed from frontend (stored during login) to avoid an extra /me call
+    let userId = bodyUserId;
+    if (!userId) {
+      console.log('[saveFilteredPlaylist] No userId in body — falling back to GET /me');
+      const user = await spotifyService.getCurrentUser(token, refreshToken);
+      userId = user.id;
+    }
+    console.log('[saveFilteredPlaylist] Creating playlist for user:', userId, 'name:', name);
+
+    // Create new Spotify playlist
+    const newPlaylist = await spotifyService.createPlaylist(userId, name, token, refreshToken);
     const newPlaylistId = newPlaylist.id;
 
-    // 3. Add tracks in batches of 100
+    // Add tracks in batches of 100
     const BATCH_SIZE = 100;
     for (let i = 0; i < uris.length; i += BATCH_SIZE) {
       const batch = uris.slice(i, i + BATCH_SIZE);
@@ -308,8 +314,14 @@ exports.saveFilteredPlaylist = async (req, res) => {
       playlist: newPlaylist
     });
   } catch (err) {
-    console.error('[saveFilteredPlaylist]', err.response?.data || err.message);
+    const spotifyError = err.response?.data;
+    const spotifyStatus = err.response?.status;
+    console.error('[saveFilteredPlaylist] status:', spotifyStatus, 'error:', JSON.stringify(spotifyError));
     if (err.message === 'Missing token') return res.status(401).json({ error: 'Missing token' });
-    res.status(500).json({ error: 'Failed to save filtered playlist: ' + (err.response?.data?.error?.message || err.message) });
+    const msg = spotifyError?.error?.message || err.message || 'Unknown error';
+    res.status(500).json({ 
+      error: `Spotify API ${spotifyStatus || 'error'}: ${msg}`,
+      detail: spotifyError 
+    });
   }
 };

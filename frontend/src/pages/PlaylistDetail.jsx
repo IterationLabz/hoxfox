@@ -102,10 +102,14 @@ const PlaylistDetail = () => {
       return track.uri || `spotify:track:${track.id}`;
     }).filter(Boolean);
 
+    // Read userId stored during login - avoids a /me API call in the backend
+    const userId = localStorage.getItem('spotify_user_id');
+
     try {
       const response = await api.post('/playlists/save', {
         name: saveName.trim(),
-        uris: uris
+        uris: uris,
+        userId: userId  // Pass directly so backend doesn't need to call /me
       });
       setSaveSuccess({
         id: response.data.playlistId,

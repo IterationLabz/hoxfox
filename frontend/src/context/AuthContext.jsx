@@ -16,12 +16,15 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = ({ access_token, refresh_token }) => {
+  const login = ({ access_token, refresh_token, user_id }) => {
     localStorage.setItem('spotify_access_token', access_token);
     if (refresh_token) {
       localStorage.setItem('spotify_refresh_token', refresh_token);
     } else {
       console.error("Refresh token missing");
+    }
+    if (user_id) {
+      localStorage.setItem('spotify_user_id', user_id);
     }
     setIsAuthenticated(true);
   };
@@ -29,6 +32,7 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('spotify_access_token');
     localStorage.removeItem('spotify_refresh_token');
+    localStorage.removeItem('spotify_user_id');
     setIsAuthenticated(false);
     navigate('/login');
   };
