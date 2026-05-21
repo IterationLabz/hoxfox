@@ -15,12 +15,14 @@ const login = async (req, res) => {
 
     console.log("Using Spotify scopes:", scope);
     
-    const authUrl = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    const params = new URLSearchParams({
       response_type: "code",
       client_id: process.env.SPOTIFY_CLIENT_ID,
       scope,
-      redirect_uri: process.env.REDIRECT_URI
+      redirect_uri: process.env.REDIRECT_URI,
+      show_dialog: "true"   // Force Spotify to re-show the permission screen so new scopes are always accepted
     });
+    const authUrl = "https://accounts.spotify.com/authorize?" + params;
 
     res.redirect(authUrl);
   } catch (error) {
@@ -58,10 +60,24 @@ const callback = async (req, res) => {
       expires_in
     } = tokenResponse.data;
 
+    // Fetch user profile right after token exchange so we get the userId
+    // while we know the token is fresh and valid
+    let userId = null;
+    try {
+      const meResponse = await axios.get("https://api.spotify.com/v1/me", {
+        headers: { Authorization: `Bearer ${access_token}` }
+      });
+      userId = meResponse.data.id;
+      console.log('[auth] Fetched userId:', userId);
+    } catch (meErr) {
+      console.warn('[auth] Could not fetch /me after token exchange:', meErr.response?.status, meErr.response?.data);
+    }
+
     res.json({
       access_token,
       refresh_token,
-      expires_in
+      expires_in,
+      user_id: userId
     });
   } catch (error) {
     console.error("Callback error:", error.response?.data || error.message);
